@@ -815,4 +815,5 @@ def main(page: ft.Page):
     page.on_keyboard_event = on_key_event
 
 if __name__ == "__main__":
+
     ft.app(target=main)
