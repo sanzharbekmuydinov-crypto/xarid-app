@@ -9,9 +9,32 @@ HEADERS = {
     "user-agent": "Mozilla/5.0 (Windows NT 6.3; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36"
 }
 
-# 🔐 PIN-КОД
-CORRECT_PIN = "1800"
+# 🔐 PIN-КОДЫ ПО ОРГАНИЗАЦИЯМ
+PIN_CODES = {
+    "1800": "Ўзсувтаъминот",           # Админ - все организации
+    "1801": "Тошкент шахар сув таъминоти",
+    "1802": "Андижон сув таъминоти",
+    "1803": "Бухоро сув таъминоти",
+    "1804": "Жиззах сув таъминоти",
+    "1805": "Қашкадарё сув таъминоти",
+    "1806": "Навоий сув таъминоти",
+    "1807": "Наманган сув таъминоти",
+    "1808": "Самарканд сув таъминоти",
+    "1809": "Сурхондарё сув таъминоти",
+    "1810": "Сирдарё сув таъминоти",
+    "1811": "Тошкент сув таъминоти",
+    "1812": "Фаргона сув таъминоти",
+    "1813": "Хоразм сув таъминоти",
+    "1814": "Қоракалпок сув таъминоти",
+    "1815": "Мусаффо оби хаёт",
+    "1816": "Дамхўжа сув таъминоти",
+    "1817": "Чимган - Чорвок сув таъминоти",
+    "1818": "Сувўлчагич",
+}
 
+ADMIN_PIN = "1800"  # Главный админ
+
+# === ОРГАНИЗАЦИИ ===
 REGIONS = {
     "Тошкент шахар сув таъминоти": 201052713,
     "Андижон сув таъминоти": 200230760,
@@ -34,6 +57,7 @@ REGIONS = {
     "Сувўлчагич": 205136865,
 }
 
+# ✅ BIRJA_TYPES - ДОЛЖЕН БЫТЬ ЗДЕСЬ (ДО main())
 BIRJA_TYPES = {
     "аукцион": "fetch_auction",
     "электрон_дўкон": "fetch_electron_dokon",
@@ -102,6 +126,7 @@ async def fetch_direct(session, stir, progress_callback=None):
         from_ += batch_size
     return result
 
+
 async def fetch_electron_dokon(session, stir, progress_callback=None):
     result = []
     page_size = 12
@@ -150,6 +175,7 @@ async def fetch_electron_dokon(session, stir, progress_callback=None):
         except:
             break
     return result
+
 
 async def fetch_milliy_dokon(session, stir, progress_callback=None):
     result = []
@@ -200,6 +226,7 @@ async def fetch_milliy_dokon(session, stir, progress_callback=None):
             break
     return result
 
+
 async def fetch_tender(session, stir, progress_callback=None):
     result = []
     page_size = 12
@@ -246,6 +273,7 @@ async def fetch_tender(session, stir, progress_callback=None):
         except:
             break
     return result
+
 
 async def fetch_auction(session, stir, progress_callback=None):
     result = []
@@ -299,6 +327,10 @@ def main(page: ft.Page):
     all_filtered_data = []
     current_headers = []
     current_birja_key = ""
+    
+    # 🔑 Переменные для PIN-системы
+    assigned_region = ""
+    is_admin = False
 
     # ===== PIN ЭКРАН =====
     pin_title = ft.Text("🔐 Xarid Tizimi", size=28, weight=ft.FontWeight.BOLD, color="blue", text_align=ft.TextAlign.CENTER)
@@ -309,17 +341,36 @@ def main(page: ft.Page):
     max_attempts = 5
 
     def check_pin(e):
-        nonlocal pin_attempts
+        nonlocal pin_attempts, assigned_region, is_admin
         entered_pin = pin_input.value.strip()
+        
         if not entered_pin:
             pin_status.value = "❗ Kodni kiriting!"
             pin_status.color = "red"
             page.update()
             return
-        if entered_pin == CORRECT_PIN:
+        
+        # ✅ ПРОВЕРКА PIN-КОДА
+        if entered_pin in PIN_CODES:
             pin_status.value = "✅ Tasdiqlandi!"
             pin_status.color = "green"
             page.update()
+            
+            assigned_region = PIN_CODES[entered_pin]
+            
+            # 🔓 Админ или обычный сотрудник?
+            if entered_pin == ADMIN_PIN:
+                is_admin = True
+                org_dropdown.options = [ft.dropdown.Option(key=str(v), text=k) for k, v in REGIONS.items()]
+                org_dropdown.label = "🏢 Ташкилотни танланг"
+                org_dropdown.disabled = False
+            else:
+                is_admin = False
+                org_dropdown.options = [ft.dropdown.Option(key=str(REGIONS[assigned_region]), text=assigned_region)]
+                org_dropdown.value = str(REGIONS[assigned_region])
+                org_dropdown.label = f"🏢 {assigned_region}"
+                org_dropdown.disabled = True
+            
             pin_view.visible = False
             main_view.visible = True
             page.update()
@@ -343,7 +394,7 @@ def main(page: ft.Page):
     pin_view.controls = [ft.Container(height=50), ft.Text("🔒", size=60), pin_title, pin_subtitle, pin_input, submit_pin_btn, pin_status]
 
     # ===== ОСНОВНОЙ ИНТЕРФЕЙС =====
-    org_dropdown = ft.Dropdown(label="🏢 Ташкилот", options=[ft.dropdown.Option(key=str(v), text=k) for k, v in REGIONS.items()], expand=True, text_size=14)
+    org_dropdown = ft.Dropdown(label="🏢 Ташкилот", options=[], expand=True, text_size=14)
     birja_dropdown = ft.Dropdown(label="📊 Биржа тури", options=[ft.dropdown.Option(key=k, text=k.replace("_", " ").title()) for k in BIRJA_TYPES.keys()], expand=True, text_size=14)
 
     search_field = ft.TextField(label="🔍 Қидирув", hint_text="Маҳсулот, етказиб...", expand=True, text_size=12)
@@ -366,7 +417,6 @@ def main(page: ft.Page):
     progress_bar = ft.ProgressBar(width=400, value=0, visible=False)
     status_text = ft.Text("", size=14, color="blue", visible=False, weight=ft.FontWeight.BOLD)
 
-    # 🛠️ ИСПРАВЛЕНИЕ: Фиктивная колонка при старте
     data_table = ft.DataTable(
         columns=[ft.DataColumn(ft.Text("..."))],
         rows=[],
@@ -420,7 +470,6 @@ def main(page: ft.Page):
     def display_table(filtered):
         nonlocal current_headers
         
-        # 🛠️ ИСПРАВЛЕНИЕ: Проверка на пустые данные
         if not filtered or not current_headers:
             data_table.visible = False
             stats_container.content = ft.Text("😕 Ҳеч нима топилмади", size=14, color="grey", weight=ft.FontWeight.BOLD)
@@ -456,7 +505,6 @@ def main(page: ft.Page):
         stats_container.content = ft.Text(f"📊 {len(filtered)} та | 💰 {total_sum:,} сўм".replace(",", " "), size=13, weight=ft.FontWeight.BOLD, color="green")
         stats_container.visible = True
 
-        # 🛠️ ИСПРАВЛЕНИЕ: Полная очистка и перестройка таблицы
         data_table.columns = [ft.DataColumn(ft.Text(h, size=11, weight=ft.FontWeight.BOLD)) for h in current_headers]
         data_table.rows = []
 
@@ -464,21 +512,18 @@ def main(page: ft.Page):
         for i in range(display_count):
             row = filtered[i]
             cells = []
-            # 🛠️ ИСПРАВЛЕНИЕ: Создаём ТОЧНО expected_cols ячеек
             for j in range(expected_cols):
                 if j < len(row):
                     cell = row[j]
-                    # Форматируем сумму
                     if j == amount_idx:
                         try:
                             cell = f"{int(cell):,}".replace(",", " ")
                         except:
                             pass
-                    # Сокращаем длинные тексты
                     if j in [product_idx, supplier_idx] and cell and len(str(cell)) > 40:
                         cell = str(cell)[:40] + "..."
                 else:
-                    cell = "-"  # Заполняем пустые ячейки
+                    cell = "-"
                 cells.append(ft.DataCell(ft.Text(str(cell) if cell else "-", size=10)))
             data_table.rows.append(ft.DataRow(cells=cells))
 
@@ -507,7 +552,6 @@ def main(page: ft.Page):
         current_birja_key = birja_dropdown.value
         stir = org_stir
 
-        # 🛠️ ИСПРАВЛЕНИЕ: Очищаем таблицу перед новой загрузкой
         data_table.columns = [ft.DataColumn(ft.Text("..."))]
         data_table.rows = []
         data_table.visible = False
